@@ -629,7 +629,10 @@ export default function SpotifyPlayer({ track, profileId }: { track: SpTrack; pr
                   <>
                     {/* gemeinsames Singen: Name, Punkte und Status in einer festen Spalte links, Noten rechts daneben */}
                     <div className="flex w-36 shrink-0 flex-col justify-center gap-0.5 border-r px-3 sm:w-44" style={{ borderColor: who?.color, background: `${who?.color}1f` }}>
-                      <span className="truncate text-base font-black sm:text-lg" style={{ color: who?.color }}>{who?.name}</span>
+                      <span className="flex items-baseline justify-between gap-2">
+                        <span className="truncate text-base font-black sm:text-lg" style={{ color: who?.color }}>{who?.name}</span>
+                        {lv?.note && <span className="shrink-0 font-mono text-xs font-bold text-white/70">{lv.note}</span>}
+                      </span>
                       <span className="flex items-baseline gap-2">
                         <span data-testid={`score-${who?.name}`} className="grad-text text-2xl font-black tabular-nums leading-none sm:text-3xl">{lv?.score ?? 0}</span>
                         <span data-testid={k === 0 ? 'live-state' : undefined} className={`truncate text-xs font-bold sm:text-sm ${color}`}>{voiceOn ? label : ''}</span>

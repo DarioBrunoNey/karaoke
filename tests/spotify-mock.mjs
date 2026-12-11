@@ -317,7 +317,10 @@ async function run(mode, shot) {
   return res
 }
 
-const results = await Promise.all([run('frei', 's3'), run('melodie', 's4'), run('falsch'), run('auto', 's5'), run('duell'), run('handys'), run('mithoeren'), run('lobby'), run('zaeh'), run('spaeter'), run('ausweich'), run('ipad'), run('drei')])
+// in Gruppen zu vier laufen lassen – alle gleichzeitig überlasten den Rechner, und dann schwanken die Messwerte
+const plan = [['frei', 's3'], ['melodie', 's4'], ['falsch'], ['auto', 's5'], ['duell'], ['handys'], ['mithoeren'], ['lobby'], ['zaeh'], ['spaeter'], ['ausweich'], ['ipad'], ['drei']]
+const results = []
+for (let i = 0; i < plan.length; i += 4) results.push(...(await Promise.all(plan.slice(i, i + 4).map((a) => run(...a)))))
 console.table(results.map(({ errors, ...r }) => r))
 const by = Object.fromEntries(results.map((r) => [r.mode, r]))
 const checks = [
