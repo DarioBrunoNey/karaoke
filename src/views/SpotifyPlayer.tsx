@@ -469,6 +469,8 @@ export default function SpotifyPlayer({ track, profileId }: { track: SpTrack; pr
   const upNext = turn.next ? profiles.find((x) => x.id === turn.next) : undefined
   const many = !!plan && new Set(plan.flatMap((r) => r.pids)).size > 1
   const together = turn.pids.length > 1
+  /** mehrere Notenbahnen: Liedtext kleiner, damit beides auf den Bildschirm passt */
+  const compact = together
   const cur = lineIdx >= 0 ? lines[lineIdx] : null
   const next = queue[0]
   const nextTitle = next && (next.spotify?.name ?? songs.find((s) => s.id === next.songId)?.title)
@@ -502,14 +504,14 @@ export default function SpotifyPlayer({ track, profileId }: { track: SpTrack; pr
         </div>
       </div>
 
-      {phase === 'ready' && plan && (
+      {phase === 'ready' && plan && !together && (
         <div className="pointer-events-none relative z-10 flex flex-wrap items-center justify-center gap-3 px-4">
           <span data-testid="turn" className="rounded-full px-5 py-2 text-xl font-black text-black shadow-xl sm:text-2xl" style={{ background: singer?.color }}>{together ? 'Alle singen gemeinsam' : many ? `Am Mikro: ${singer?.name}` : turn.label || 'Abschnitt'}</span>
           {many && turn.label && <span className="rounded-full bg-white/10 px-4 py-2 font-semibold">{turn.label}</span>}
           {upNext && <span key={upNext.id} className="pop rounded-full border-2 px-4 py-1.5 text-lg font-bold" style={{ borderColor: upNext.color, color: upNext.color }}>Gleich dran: {upNext.name}</span>}
         </div>
       )}
-      <div className="relative z-10 flex min-h-0 flex-1 flex-col items-center justify-center px-5 text-center sm:px-12">
+      <div className="relative z-10 flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden px-5 text-center sm:px-12">
         {/* Countdown vor dem Einsatz nach einer Pause */}
         <div ref={cd} data-testid="countdown" className="pointer-events-none absolute left-1/2 top-[6%] flex -translate-x-1/2 flex-col items-center opacity-0 transition-opacity duration-200">
           <span className="grad-text text-[clamp(3rem,9vw,8rem)] font-black leading-none tabular-nums">3</span>
@@ -597,13 +599,13 @@ export default function SpotifyPlayer({ track, profileId }: { track: SpTrack; pr
           </div>
         )}
         {phase === 'ready' && (lines.length ? (
-          <div className="flex w-full max-w-[1600px] flex-col items-center gap-[2.2vh]">
-            <p className="h-[1.3em] truncate text-[clamp(1rem,2.6vw,2.6rem)] font-semibold text-white/25">{lineIdx > 0 ? lines[lineIdx - 1].text : ''}</p>
-            <p key={lineIdx} className="lyric-enter text-balance text-[clamp(2rem,6.2vw,6.5rem)] font-black leading-[1.08] tracking-tight drop-shadow-[0_4px_30px_rgba(0,0,0,.5)]">
+          <div className={`flex w-full max-w-[1600px] flex-col items-center ${compact ? 'gap-[1.2vh]' : 'gap-[2.2vh]'}`}>
+            <p className={`h-[1.3em] truncate text-[clamp(1rem,2.6vw,2.6rem)] font-semibold text-white/25 ${compact ? 'hidden' : ''}`}>{lineIdx > 0 ? lines[lineIdx - 1].text : ''}</p>
+            <p key={lineIdx} className={`lyric-enter line-clamp-2 text-balance font-black leading-[1.08] tracking-tight drop-shadow-[0_4px_30px_rgba(0,0,0,.5)] ${compact ? 'text-[clamp(1.6rem,4.6vw,4.8rem)]' : 'text-[clamp(2rem,6.2vw,6.5rem)]'}`}>
               {cur ? <span ref={fill} className="lyric-fill">{cur.text}</span> : <span className="text-white/30">♪</span>}
             </p>
-            <p className="text-balance text-[clamp(1.2rem,3.4vw,3.6rem)] font-bold leading-tight text-white/55">{lines[lineIdx + 1]?.text ?? ''}</p>
-            <p className="hidden truncate text-[clamp(1rem,2.4vw,2.4rem)] font-semibold text-white/25 sm:block">{lines[lineIdx + 2]?.text ?? ''}</p>
+            <p className={`line-clamp-1 text-balance font-bold leading-tight text-white/55 ${compact ? 'text-[clamp(1rem,2.6vw,2.6rem)]' : 'text-[clamp(1.2rem,3.4vw,3.6rem)]'}`}>{lines[lineIdx + 1]?.text ?? ''}</p>
+            <p className={`hidden truncate text-[clamp(1rem,2.4vw,2.4rem)] font-semibold text-white/25 ${compact ? '' : 'sm:block'}`}>{lines[lineIdx + 2]?.text ?? ''}</p>
           </div>
         ) : !lyricsLoaded ? <p className="text-2xl font-bold text-white/60">Liedtext wird gesucht …</p> : plain ? (
           <div className="scroll-thin max-h-full w-full max-w-4xl overflow-y-auto whitespace-pre-line py-6 text-[clamp(1.1rem,2.4vw,2.2rem)] font-semibold leading-relaxed text-white/85">
@@ -622,7 +624,22 @@ export default function SpotifyPlayer({ track, profileId }: { track: SpTrack; pr
             const label = !lv ? '' : hasRef ? LIVE_LABEL[lv.state] : lv.note ? 'Stimme erkannt' : 'Sing!'
             const color = !lv ? '' : hasRef ? LIVE_COLOR[lv.state] : lv.note ? 'text-emerald-300' : 'text-white/60'
             return (
-              <div key={pid} data-testid={`lane-${who?.name}`} className="relative overflow-hidden rounded-3xl border bg-black/30" style={{ height: `${Math.max(11, 22 / Math.min(2, turn.pids.length) + (turn.pids.length > 2 ? -3 : 0))}vh`, minHeight: together ? 76 : 112, borderColor: together ? who?.color : 'rgba(255,255,255,.1)' }}>
+              <div key={pid} data-testid={`lane-${who?.name}`} className={`relative overflow-hidden border bg-black/30 ${together ? "flex rounded-2xl" : "rounded-3xl"}`} style={{ height: together ? `calc((38vh - ${(turn.pids.length - 1) * 8}px) / ${turn.pids.length})` : '22vh', minHeight: together ? 58 : 112, borderColor: together ? who?.color : 'rgba(255,255,255,.1)' }}>
+                {together ? (
+                  <>
+                    {/* gemeinsames Singen: Name, Punkte und Status in einer festen Spalte links, Noten rechts daneben */}
+                    <div className="flex w-36 shrink-0 flex-col justify-center gap-0.5 border-r px-3 sm:w-44" style={{ borderColor: who?.color, background: `${who?.color}1f` }}>
+                      <span className="truncate text-base font-black sm:text-lg" style={{ color: who?.color }}>{who?.name}</span>
+                      <span className="flex items-baseline gap-2">
+                        <span data-testid={`score-${who?.name}`} className="grad-text text-2xl font-black tabular-nums leading-none sm:text-3xl">{lv?.score ?? 0}</span>
+                        <span data-testid={k === 0 ? 'live-state' : undefined} className={`truncate text-xs font-bold sm:text-sm ${color}`}>{voiceOn ? label : ''}</span>
+                      </span>
+                      <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-emerald-300 transition-[width] duration-100" style={{ width: `${(lv?.level ?? 0) * 100}%` }} /></div>
+                    </div>
+                    <div className="relative min-w-0 flex-1"><canvas ref={(el) => { canvases.current[k] = el }} className="h-full w-full" /></div>
+                  </>
+                ) : (
+                  <>
                 <canvas ref={(el) => { canvases.current[k] = el }} className="h-full w-full" />
                 {!voiceOn && <button data-testid="mic-on" className="absolute left-3 top-2.5 z-10 flex cursor-pointer items-center gap-2 rounded-full bg-yellow-300 px-4 py-1.5 text-sm font-bold text-black shadow-lg hover:brightness-105" onClick={() => setShowMic(true)}><Icon name="micOff" size={16} />Mikrofon wählen: Handy oder dieses Gerät</button>}
                 <div className={`pointer-events-none absolute left-4 top-2.5 flex items-center gap-3 ${voiceOn ? '' : 'hidden'}`}>
@@ -630,11 +647,12 @@ export default function SpotifyPlayer({ track, profileId }: { track: SpTrack; pr
                   <span data-testid={k === 0 ? 'live-state' : undefined} className={`font-black ${together ? 'text-lg' : 'text-xl sm:text-2xl'} ${color}`}>{label}</span>
                   {lv?.note && <span data-testid={k === 0 ? 'live-note' : undefined} className="rounded-full bg-white/10 px-3 py-0.5 font-mono text-sm font-bold">{lv.note}</span>}
                 </div>
-                {together && <span data-testid={`score-${who?.name}`} className="grad-text absolute right-4 top-1.5 text-3xl font-black tabular-nums">{lv?.score ?? 0}</span>}
                 {!together && !hasRef && notes === 'search' && <span className="absolute right-3 top-3 rounded-full bg-white/10 px-3 py-1 text-sm font-semibold text-white/70">Noten werden gesucht …</span>}
                 {!together && !hasRef && notes !== 'search' && <button className="absolute right-3 top-3 cursor-pointer rounded-full bg-white/10 px-3 py-1 text-sm font-semibold text-white/70 hover:bg-white/20" onClick={() => setShowMelody(true)}>Für diesen Song keine Noten gefunden · selbst laden</button>}
                 {!together && verdict && <span key={verdict.n} className="pointer-events-none absolute right-4 bottom-3 rounded-full bg-white/15 px-4 py-1 text-xl font-black [animation:pop_.4s_both,fade-out_.5s_1.4s_forwards]">{verdict.text}</span>}
                 <div className="absolute bottom-2.5 left-4 h-1.5 w-24 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-emerald-300 transition-[width] duration-100" style={{ width: `${(lv?.level ?? 0) * 100}%` }} /></div>
+                  </>
+                )}
               </div>
             )
           })}

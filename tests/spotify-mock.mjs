@@ -10,7 +10,9 @@ const NOTES = [[2, 60], [3, 62], [4, 64], [6, 65], [7, 64], [8, 62], [10, 60], [
 
 async function run(mode, shot) {
   // Modus „ipad": iPad mit Safari (meldet sich als Mac, hat aber einen Touchscreen)
-  const ctx = await browser.newContext(mode === 'ipad'
+  const ctx = await browser.newContext(mode === 'drei'
+    ? { viewport: { width: 1280, height: 720 }, serviceWorkers: 'block' }
+    : mode === 'ipad'
     ? { viewport: { width: 1180, height: 820 }, hasTouch: true, serviceWorkers: 'block', userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15' }
     : { viewport: { width: 1920, height: 1080 }, serviceWorkers: 'block' })
   const page = await ctx.newPage()
@@ -22,7 +24,7 @@ async function run(mode, shot) {
   await page.addInitScript(({ mode, US, NOTES }) => {
     localStorage.setItem('encore-settings', JSON.stringify({ spotifyClientId: 'x'.repeat(32), micAsked: true, micMode: 'headphones' }))
     localStorage.setItem('encore-spotify-token', JSON.stringify({ access: 'tok', refresh: 'ref', exp: Date.now() + 3.6e6, clientId: 'x'.repeat(32) }))
-    if (['melodie', 'falsch', 'duell', 'handys', 'mithoeren', 'lobby', 'zaeh', 'spaeter'].includes(mode)) localStorage.setItem('encore-us4-t1', US)
+    if (['melodie', 'falsch', 'duell', 'handys', 'mithoeren', 'lobby', 'zaeh', 'spaeter', 'drei'].includes(mode)) localStorage.setItem('encore-us4-t1', US)
     navigator.mediaDevices.getUserMedia = async (c) => {
       const aec = !!c?.audio?.echoCancellation
       window.__aec = aec
@@ -95,13 +97,44 @@ async function run(mode, shot) {
       async setVolume() {} pause() { this.paused = true } disconnect() { clearInterval(this.iv) }
     } }
     window.onSpotifyWebPlaybackSDKReady()` }))
-  await page.goto(URL + (['handys', 'lobby', 'spaeter'].includes(mode) ? '?bc' : ''))
+  await page.goto(URL + (['handys', 'lobby', 'spaeter', 'drei'].includes(mode) ? '?bc' : ''))
   if (mode === 'duell') {
     await page.getByRole('button', { name: 'Karaoke-Abend' }).first().click()
     await page.getByText('Jemand ohne Handy?').click()
     await page.getByPlaceholder('Name hinzufügen').fill('Anna')
     await page.getByRole('button', { name: 'Hinzufügen' }).click()
     await page.getByRole('button', { name: 'Bibliothek' }).first().click()
+  }
+  if (mode === 'drei') {
+    // Drei Handys singen gemeinsam auf einem 720p-Bildschirm (wie bei Bildübertragung auf den Fernseher):
+    // Liedtext und Notenbahnen dürfen sich nicht überlappen
+    await page.getByRole('button', { name: 'Karaoke-Abend starten' }).click()
+    const url = await page.getByTestId('phone-url').textContent({ timeout: 8000 })
+    for (const [name, midi] of [['Dario', 60], ['Claudia', 64], ['Isi', 67]]) {
+      const ph = await ctx.newPage()
+      await ph.addInitScript((midi) => {
+        localStorage.removeItem('encore-phone-name')
+        navigator.mediaDevices.getUserMedia = async () => { const ac = new AudioContext(); const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 440 * Math.pow(2, (midi - 69) / 12); const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1500; const g = ac.createGain(); g.gain.value = 0.3; const d = ac.createMediaStreamDestination(); o.connect(lp).connect(g).connect(d); o.start(); return d.stream }
+      }, midi)
+      await ph.goto(url); await ph.getByPlaceholder('Dein Name').fill(name); await ph.getByTestId('phone-start').click(); await ph.getByTestId('phone-state').waitFor()
+    }
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid=phone-chip]').length === 3, null, { timeout: 8000 })
+    await page.getByTestId('pick-song').click()
+    await page.getByPlaceholder('Bei Spotify suchen').fill('test')
+    await page.getByLabel('Testlied mitsingen').click()
+    await page.getByTestId('lane-Isi').waitFor({ timeout: 15000 })
+    await page.waitForTimeout(3500)
+    await page.screenshot({ path: 'tests/shots/d1-drei.png' })
+    // Überlappung messen: unterer Rand des Liedtexts gegen oberen Rand der ersten Bahn
+    const geo = await page.evaluate(() => {
+      const lyric = [...document.querySelectorAll('p.lyric-enter')].at(-1)?.parentElement?.getBoundingClientRect()
+      const lane = document.querySelector('[data-testid^="lane-"]')?.getBoundingClientRect()
+      const last = [...document.querySelectorAll('[data-testid^="lane-"]')].at(-1)?.getBoundingClientRect()
+      return { lyricBottom: lyric?.bottom ?? 0, laneTop: lane?.top ?? 0, lastBottom: last?.bottom ?? 0, h: innerHeight }
+    })
+    const out = { mode, total: Math.round(geo.laneTop - geo.lyricBottom), pitch: Math.round(geo.h - geo.lastBottom), state: geo.lyricBottom <= geo.laneTop + 1 ? 'ok' : 'Text überlappt Bahnen', note: '', errors, played: true }
+    await ctx.close()
+    return out
   }
   if (mode === 'lobby') {
     // Der einfache Weg: Lobby öffnen → Handys scannen den Code → „Song aussuchen" → alle singen automatisch gleichzeitig
@@ -284,7 +317,7 @@ async function run(mode, shot) {
   return res
 }
 
-const results = await Promise.all([run('frei', 's3'), run('melodie', 's4'), run('falsch'), run('auto', 's5'), run('duell'), run('handys'), run('mithoeren'), run('lobby'), run('zaeh'), run('spaeter'), run('ausweich'), run('ipad')])
+const results = await Promise.all([run('frei', 's3'), run('melodie', 's4'), run('falsch'), run('auto', 's5'), run('duell'), run('handys'), run('mithoeren'), run('lobby'), run('zaeh'), run('spaeter'), run('ausweich'), run('ipad'), run('drei')])
 console.table(results.map(({ errors, ...r }) => r))
 const by = Object.fromEntries(results.map((r) => [r.mode, r]))
 const checks = [
@@ -303,6 +336,7 @@ const checks = [
   ['Handy verbindet sich mitten im Song über den Mikrofon-Dialog: sein Besitzer singt sofort weiter', by.spaeter.state === 'ok' && by.spaeter.note === 'ok'],
   ['Browser-Player kommt nicht zustande: App weicht von selbst auf die Spotify-App aus (nach ' + by.ausweich.total + ' s läuft der Text)', by.ausweich.state === 'ok' && by.ausweich.note === 'ok' && by.ausweich.total <= 20],
   ['iPad: Musik gleich über die Spotify-App, ohne Browser-Versuch (Text nach ' + by.ipad.total + ' s)', by.ipad.state === 'ok' && by.ipad.note === 'ok' && by.ipad.total <= 8],
+  ['Drei gemeinsam auf 720p: Liedtext überlappt die Notenbahnen nicht', by.drei.state === 'ok'],
   ['keine Browser-Fehler', results.every((r) => r.errors.length === 0)],
 ]
 for (const [n, ok] of checks) console.log(ok ? '✓' : '✗', n)
